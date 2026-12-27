@@ -6,7 +6,7 @@ import {
   modelApi, enqueue, processJobs, enrich, executeModelTask, cacheKeyFor,
   buildTaskMessages, parseTaskOutput, ModelCallError, shanghaiDay
 } from './model.js';
-import { parseMacConfig, normalizeServerUrl, pollOnce, processMacTask, MacClientError } from './mac.js';
+import { parseMacConfig, normalizeServerUrl, pollOnce, processMacTask, runConsumer, MacClientError } from './mac.js';
 
 const DAY = '2026-12-27';
 const NOW = Date.parse('2026-12-27T07:30:00+08:00');
@@ -763,6 +763,31 @@ test('late Mac results are accepted into cache and flagged, while old-day offlin
   assert.equal(offline.data.tasks.length, 0);
   const old = await db.get('SELECT status,error_code FROM model_jobs WHERE day=?', oldDay);
   assert.deepEqual({ ...old }, { status: 'cancelled', error_code: 'day_expired' });
+});
+
+test('Mac consumer logs a late MLX 503 as an inference failure with a successful submission', async t => {
+  const db = openDb(':memory:');
+  t.after(() => db.close());
+  const env = { ...BASE_ENV, MAC_TOKEN: 'offline-mac-token', MODEL_NOW: Date.parse(DAY + 'T08:05:00+08:00') };
+  const conn = await createLocal(db, { runner: 'mac', secretRef: 'MODEL_KEY_MAC' });
+  await assign(db, { summary: conn.id });
+  await enqueue(db, env, DAY, [article()]);
+  const config = parseMacConfig(env, ['--once']);
+  const logs = [];
+  const report = await runConsumer(config, {
+    env, log: message => logs.push(message),
+    fetchImpl: (url, init) => url.startsWith(config.serverUrl + '/')
+      ? handle(new Request(url, init), db, env)
+      : jsonResponse({ error: 'private upstream detail' }, { status: 503 })
+  });
+  const job = await db.get('SELECT id,error_code FROM model_jobs');
+  assert.equal(job.error_code, 'upstream');
+  assert.equal(report.submitted, 1);
+  assert.equal(report.failedSubmissions, 0);
+  assert.deepEqual(logs, [
+    `[mac] 推理失败 task=${job.id} code=upstream`,
+    '[mac] 领取 1，提交 1，提交失败 0'
+  ]);
 });
 
 test('Mac worker reports invalid output as retryable failure and server rejects malformed result payloads', async t => {
