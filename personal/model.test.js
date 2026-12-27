@@ -609,6 +609,7 @@ test('Mac consumer authenticates outbound, claims only Mac jobs, processes local
   const conn = await createLocal(db, { runner: 'mac', secretRef: 'MODEL_KEY_MAC', name: 'Mac MLX' });
   assert.equal((await assign(db, { summary: conn.id })).status, 200);
   await enqueue(db, BASE_ENV, DAY, [article()]);
+  serverEnv.MODEL_NOW += 15000;
 
   // The direct worker never executes a Mac-run connection; the job stays available for a Mac lease.
   const forbiddenDirect = modelFetch();
