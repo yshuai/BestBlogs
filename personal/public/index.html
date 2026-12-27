@@ -317,7 +317,7 @@
           </div>
           <div class="field">
             <label for="conn-secret-ref">密钥引用</label>
-            <input id="conn-secret-ref" type="text" placeholder="例如：MODEL_KEY_MLX" autocomplete="off" spellcheck="false" autocapitalize="none" pattern="MODEL_KEY_[A-Z0-9_]*" aria-describedby="conn-secret-hint conn-secret-ref-error">
+            <input id="conn-secret-ref" type="text" placeholder="例如：MODEL_KEY_MLX" autocomplete="off" spellcheck="false" autocapitalize="none" pattern="MODEL_KEY_[A-Z0-9_]+" aria-describedby="conn-secret-hint conn-secret-ref-error">
             <p class="hint" id="conn-secret-hint">只填引用名，必须以 <code>MODEL_KEY_</code> 开头（如 <code>MODEL_KEY_MLX</code>），服务端按其读取环境变量。不要粘贴密钥；无需鉴权的本机服务可以留空。</p>
             <p class="field-error" id="conn-secret-ref-error" hidden></p>
           </div>

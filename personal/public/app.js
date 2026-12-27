@@ -15,7 +15,7 @@
   var OFFLINE_PROFILE_KEY = 'bestblogs.personal.offline.profile';
   var OFFLINE_FEEDBACK_PREFIX = 'bestblogs.personal.offline.feedback.';
   var DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-  var SECRET_REF_RE = /^MODEL_KEY_[A-Z0-9_]*$/;
+  var SECRET_REF_RE = /^MODEL_KEY_[A-Z0-9_]+$/;
   var MLX_BASE_URL = 'http://127.0.0.1:11234/v1';
 
   var TOPIC_ORDER = ['AI 编程', 'Agent', '办公自动化', '知识库', '本地部署', '模型研究', '行业观察', '其他'];
@@ -1413,10 +1413,10 @@
       page.append(buildReadingBar(d));
       page.append(buildPicksPanel(d));
       page.append(buildAllPanel(d));
-      updatePanelsVisibility();
     }
     page.append(buildCoverage(d));
     setMain(page);
+    if (hasEdition) updatePanelsVisibility();
   }
 
   /* ------------------------------------------------------------------ *
@@ -2506,8 +2506,10 @@
     var actions = el('div', { class: 'conn-actions' });
     var testBusy = Boolean(state.busy['test:' + c.id]);
     var toggleBusy = Boolean(state.busy['toggle:' + c.id]);
+    var macRunner = c.runner === 'mac' && c.protocol === 'openai-chat';
     var testBtn = el('button', { type: 'button', class: 'btn btn-secondary btn-sm', dataset: { action: 'test-conn', id: c.id } }, icon('play', 'icon-xs'), testBusy ? '测试中…' : '测试');
-    testBtn.disabled = testBusy;
+    testBtn.disabled = testBusy || macRunner;
+    if (macRunner) testBtn.setAttribute('aria-label', '测试（Mac 领取连接请由 Mac 端验证，此处不发起测试）');
     actions.append(testBtn);
     var editBtn = el('button', { type: 'button', class: 'btn btn-ghost btn-sm', dataset: { action: 'edit-conn', id: c.id } }, icon('edit', 'icon-xs'), '编辑');
     actions.append(editBtn);
@@ -2526,6 +2528,7 @@
       return m.length ? '启用前还需：' + m.join('；') + '。' : '';
     })());
     if (minReason) card.append(el('p', { class: 'hint' }, minReason));
+    if (macRunner) card.append(el('p', { class: 'hint' }, 'Mac 领取连接请由 Mac 端验证：服务端进程无法访问另一台 Mac 的回环地址，因此这里不发起测试。'));
     if (!c.enabled && c.status === 'failed') card.append(el('p', { class: 'conn-lasttest is-fail' }, '上次测试未通过：请编辑连接或查看测试详情后再启用。'));
 
     var slot = el('div', { class: 'conn-test-slot' });
@@ -2958,6 +2961,10 @@
       : 'Workers AI 原生绑定由 Worker 直接调用，属于远程推理，不支持由 Mac 领取任务。';
   }
 
+  function connRunnerIsMac() {
+    return $('#conn-protocol').value === 'openai-chat' && $('#conn-runner').value === 'mac';
+  }
+
   function setConnDialogBusy(mode) {
     var save = $('#conn-save'); var saveTest = $('#conn-save-test');
     if (!save || !saveTest) return;
@@ -2970,7 +2977,8 @@
     } else {
       save.disabled = false; save.removeAttribute('aria-busy');
       save.textContent = connEditing && connEditing.id ? '保存修改' : '保存连接';
-      saveTest.disabled = false; saveTest.removeAttribute('aria-busy'); saveTest.textContent = '保存并测试';
+      saveTest.disabled = false; saveTest.removeAttribute('aria-busy');
+      saveTest.textContent = connRunnerIsMac() ? '保存（由 Mac 端验证）' : '保存并测试';
     }
   }
 
@@ -3081,6 +3089,11 @@
       if (!firstInput) firstInput = $('#conn-scope-title');
     }
     var remote = v.protocol === 'workers-ai' || (parsed ? !isLoopbackHost(parsed.hostname) : true);
+    if (parsed && remote && parsed.protocol !== 'https:') {
+      errors.push('远程服务地址必须使用 HTTPS（本机回环可用 HTTP）。');
+      setConnFieldError('conn-base-url', '远程服务地址必须使用 HTTPS（本机回环可用 HTTP）。');
+      if (!firstInput) firstInput = $('#conn-base-url');
+    }
     if (remote && v.enabled) {
       if (!v.allowRemote) fail('conn-allow-remote', '启用远程连接前，必须明确勾选允许向远程服务外发数据。');
       if (!(typeof v.dailyBudget === 'number' && v.dailyBudget > 0)) fail('conn-budget', '启用远程连接前，必须设置大于 0 的每日预算。');
@@ -3135,13 +3148,16 @@
       $('#conn-enabled').checked = saved.enabled;
       // Quietly refresh authoritative settings; never block the user on it.
       loadModelsFromServer().catch(function () {});
-      if (opts.thenTest) {
+      var macRunnerSaved = saved.runner === 'mac' && saved.protocol === 'openai-chat';
+      if (opts.thenTest && !macRunnerSaved) {
         if (state.route.name === 'settings' && state.settings) refreshSettings({ scrollY: window.scrollY });
         await runConnTest(saved.id, { fromDialog: true });
       } else {
         var dlg = $('#conn-dialog');
         if (dlg.open) dlg.close();
-        showToast('已保存连接「' + saved.name + '」' + (saved.enabled ? '并启用' : '（未启用）'), 3200);
+        showToast(macRunnerSaved
+          ? ('已保存连接「' + saved.name + '」；Mac 领取连接请由 Mac 端验证。')
+          : ('已保存连接「' + saved.name + '」' + (saved.enabled ? '并启用' : '（未启用）')), 3600);
         refreshSettings({ scrollY: window.scrollY });
       }
     } catch (error) {
@@ -3403,8 +3419,9 @@
     connForm.addEventListener('change', function (e) {
       var t = e.target;
       if (!t) return;
-      if (t.id === 'conn-protocol') { updateProtocolUi(); updateRemoteHint(); }
-      else if (t.id === 'conn-runner' || t.id === 'conn-allow-remote' || t.id === 'conn-enabled') updateRemoteHint();
+      if (t.id === 'conn-protocol') { updateProtocolUi(); updateRemoteHint(); setConnDialogBusy(null); }
+      else if (t.id === 'conn-runner') { updateRemoteHint(); setConnDialogBusy(null); }
+      else if (t.id === 'conn-allow-remote' || t.id === 'conn-enabled') updateRemoteHint();
       else if (t.id === 'conn-discovered-select') {
         if (t.value) {
           $('#conn-model-id').value = t.value;
