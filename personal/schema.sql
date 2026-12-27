@@ -1,0 +1,26 @@
+CREATE TABLE IF NOT EXISTS sources (
+  day TEXT NOT NULL, id TEXT NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL,
+  status TEXT NOT NULL, count INTEGER NOT NULL DEFAULT 0, error TEXT,
+  at TEXT, windowStart TEXT, windowEnd TEXT, token TEXT, lease INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY(day,id)
+);
+CREATE TABLE IF NOT EXISTS editions (
+  day TEXT NOT NULL, edition INTEGER NOT NULL DEFAULT 1, publishedAt TEXT NOT NULL,
+  PRIMARY KEY(day,edition)
+);
+CREATE TABLE IF NOT EXISTS chunks (
+  day TEXT NOT NULL, bucket TEXT NOT NULL, part INTEGER NOT NULL, payload TEXT NOT NULL,
+  PRIMARY KEY(day,bucket,part)
+);
+CREATE TABLE IF NOT EXISTS evidence (
+  authorId TEXT NOT NULL, topic TEXT NOT NULL, method TEXT NOT NULL,
+  status TEXT NOT NULL, url TEXT NOT NULL, date TEXT NOT NULL,
+  PRIMARY KEY(authorId,topic,method,date,url)
+);
+CREATE TABLE IF NOT EXISTS preferences (id INTEGER PRIMARY KEY CHECK(id=1), payload TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS seen (day TEXT NOT NULL, id TEXT NOT NULL, PRIMARY KEY(day,id));
+CREATE INDEX IF NOT EXISTS by_article ON seen(id,day);
+CREATE TABLE IF NOT EXISTS feedback (
+  day TEXT NOT NULL, articleId TEXT NOT NULL, verdict TEXT NOT NULL,
+  PRIMARY KEY(day,articleId)
+);
