@@ -171,11 +171,12 @@ export async function pollOnce(config, deps = {}) {
   let failedSubmissions = 0;
   for (const task of tasks) {
     const report = await processMacTask(task, env, { fetchImpl });
+    if (!report.ok) log(`[mac] 推理失败 task=${task.taskId} code=${report.errorCode}`);
     const payload = { taskId: task.taskId, leaseToken: task.leaseToken, ...report };
     try {
       const answer = await submitWithRetry(config, fetchImpl, payload, { sleep });
       submitted++;
-      if (answer.late) log(`[mac] 迟到结果已补充缓存 task=${task.taskId}`);
+      if (report.ok && answer.late) log(`[mac] 迟到结果已补充缓存 task=${task.taskId}`);
     } catch (error) {
       failedSubmissions++;
       log(`[mac] 结果提交失败 task=${task.taskId}: ${error?.message || '未知错误'}`);
@@ -201,7 +202,7 @@ export async function runConsumer(config, deps = {}) {
   while (!signal?.aborted) {
     try {
       last = await pollOnce(config, deps);
-      if (last.claimed) log(`[mac] 领取 ${last.claimed}，提交 ${last.submitted}，失败 ${last.failedSubmissions}`);
+      if (last.claimed) log(`[mac] 领取 ${last.claimed}，提交 ${last.submitted}，提交失败 ${last.failedSubmissions}`);
       if (config.once) return last;
       if (last.claimed >= config.claimLimit) continue;
     } catch (error) {
