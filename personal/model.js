@@ -1393,7 +1393,7 @@ async function claimMacTasks(request, db, env) {
     const expiresAt = iso(nowMs + Math.max(requestedLease, conn.timeoutMs + 15000));
     const claimed = await db.run(`UPDATE model_jobs SET status='leased',lease_token=?,lease_owner=?,lease_expires_at=?,
       attempts=attempts+1,updated_at=?,error=NULL,error_code=NULL
-      WHERE id=? AND status='pending' AND available_at=?
+      WHERE id=? AND status='pending' AND available_at<=?
         AND (SELECT COUNT(*) FROM model_jobs a WHERE a.connection_id=? AND a.status='leased' AND a.lease_expires_at>?)<?`,
       leaseToken, workerId, expiresAt, nowIso, row.id, nowIso, conn.id, nowIso, conn.concurrency);
     if (!claimed.changes) continue;
